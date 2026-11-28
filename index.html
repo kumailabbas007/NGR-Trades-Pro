@@ -145,6 +145,7 @@ body:not(.authenticated) header.top,body:not(.authenticated) main.wrap,body:not(
 const firebaseConfig={apiKey:"AIzaSyByGI6THlwazGGLIKmi_vxEMFbuE1rlSqE",authDomain:"ngr-trades-pro.firebaseapp.com",projectId:"ngr-trades-pro",storageBucket:"ngr-trades-pro.firebasestorage.app",messagingSenderId:"683703712911",appId:"1:683703712911:web:30b3b91596bfbfb04a84fa",measurementId:"G-NYCE0CBQ0T"};
 firebase.initializeApp(firebaseConfig);
 const auth=firebase.auth();auth.setPersistence(firebase.auth.Auth.Persistence.LOCAL).catch(e=>console.error("Auth persistence:",e));
+try{firebase.messaging().onMessage(payload=>{const data=payload.data||{};if("Notification" in window&&Notification.permission==="granted")new Notification(data.title||"NGR TRADES PRO",{body:data.body||"Your gold price alert has triggered.",icon:"./icon.svg"});});}catch(e){console.warn("Firebase foreground messaging unavailable:",e.message);}
 const $=id=>document.getElementById(id);let selectedLevel=localStorage.getItem('ngrProLevel')||'Beginner';
 const lessons=[
 ["What is gold trading? Why gold moves","Gold trading means taking a position on the price of gold. Gold can react to interest rates, inflation expectations, the US dollar, central-bank activity and market uncertainty.","Gold is influenced by several forces. No single headline guarantees a price direction."],
