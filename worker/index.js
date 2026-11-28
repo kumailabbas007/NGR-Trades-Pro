@@ -5,7 +5,8 @@ const MAX_PRICE_AGE_SECONDS = 180;
 const MAX_ALERTS_PER_DEVICE = 20;
 const ALLOWED_EXPIRY = new Set(["Until deleted", "24 hours", "7 days"]);
 const LEGACY_PREFIX = "device-alerts:";
-const USER_PREFIX = "user-alerts:";\nconst NOTIFY_PREFIX = "user-notify:";
+const USER_PREFIX = "user-alerts:";
+const NOTIFY_PREFIX = "user-notify:";
 
 function corsHeaders(){return {"Access-Control-Allow-Origin":ALLOWED_ORIGIN,"Access-Control-Allow-Headers":"Content-Type, Authorization","Access-Control-Allow-Methods":"GET, POST, DELETE, OPTIONS","Access-Control-Max-Age":"86400","Vary":"Origin"};}
 function json(data,status=200){return new Response(JSON.stringify(data),{status,headers:{"Content-Type":"application/json; charset=utf-8",...corsHeaders()}});}
