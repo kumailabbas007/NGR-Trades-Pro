@@ -6,12 +6,10 @@ const MAX_ALERTS_PER_DEVICE = 20;
 const ALLOWED_EXPIRY = new Set(["Until deleted", "24 hours", "7 days"]);
 const LEGACY_PREFIX = "device-alerts:";
 const USER_PREFIX = "user-alerts:";
-const NOTIFY_PREFIX = "user-notify:";
 
 function corsHeaders(){return {"Access-Control-Allow-Origin":ALLOWED_ORIGIN,"Access-Control-Allow-Headers":"Content-Type, Authorization","Access-Control-Allow-Methods":"GET, POST, DELETE, OPTIONS","Access-Control-Max-Age":"86400","Vary":"Origin"};}
 function json(data,status=200){return new Response(JSON.stringify(data),{status,headers:{"Content-Type":"application/json; charset=utf-8",...corsHeaders()}});}
 function expiryTime(expiry,now){if(expiry==="24 hours")return now+86400000;if(expiry==="7 days")return now+604800000;return null;}
-function validTopic(t){return typeof t==="string"&&/^[a-zA-Z0-9_-]{8,64}$/.test(t);}
 function clean(alerts){const now=Date.now();return Array.isArray(alerts)?alerts.filter(a=>a&&typeof a.id==="string"&&(!a.expiresAt||now<a.expiresAt)):[];}
 async function read(env,key){return clean(await env.ALERTS_KV.get(key,"json"));}
 async function write(env,key,alerts){if(alerts.length)await env.ALERTS_KV.put(key,JSON.stringify(alerts));else await env.ALERTS_KV.delete(key);}
@@ -85,7 +83,7 @@ async function sendFcm(env,uid,title,body){
 export default {async fetch(request,env){
   const url=new URL(request.url),origin=request.headers.get("Origin")||"";
   if(request.method==="OPTIONS")return origin===ALLOWED_ORIGIN?new Response(null,{status:204,headers:corsHeaders()}):new Response(null,{status:403});
-  if(url.pathname==="/health"&&request.method==="GET")return json({status:"online",service:"NGR Gold Alerts",kvConfigured:Boolean(env.ALERTS_KV),auth:"firebase-id-token",monitorIntervalSeconds:60,storageMode:"firebase-uid-array-v1",build:"ngr-fcm-push-2026-11-28"});
+  if(url.pathname==="/health"&&request.method==="GET")return json({status:"online",service:"NGR Gold Alerts",kvConfigured:Boolean(env.ALERTS_KV),fcmConfigured:Boolean(env.FCM_SERVICE_ACCOUNT_JSON),auth:"firebase-id-token",monitorIntervalSeconds:60,storageMode:"firebase-uid-array-v1",build:"ngr-fcm-push-2026-11-28"});
   if(origin!==ALLOWED_ORIGIN)return json({error:"Origin not allowed"},403);
   if(!env.ALERTS_KV)return json({error:"Storage unavailable"},503);
 
