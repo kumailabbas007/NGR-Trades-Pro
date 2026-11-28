@@ -42,7 +42,7 @@ async function getFreshPrice(){
   return {price:p,updatedAt:d.updated_at};
 }
 let fcmAccessToken="",fcmAccessTokenExpiry=0;
-function base64url(input){const bytes=typeof input==="string"?new TextEncoder().encode(input):input;let binary="";for(const b of bytes)binary+=String.fromCharCode(b);return btoa(binary).replace(/=/g,"").replace(/\\+/g,"-").replace(/\\//g,"_");}
+function base64url(input){const bytes=typeof input==="string"?new TextEncoder().encode(input):input;let binary="";for(const b of bytes)binary+=String.fromCharCode(b);return btoa(binary).replace(/=/g,"").replace(/\+/g,"-").replace(/\//g,"_");}
 async function getFcmAccessToken(env){
   if(fcmAccessToken&&Date.now()<fcmAccessTokenExpiry-60000)return fcmAccessToken;
   if(!env.FCM_SERVICE_ACCOUNT_JSON)throw Error("FCM service account is not configured on the Worker.");
@@ -51,7 +51,7 @@ async function getFcmAccessToken(env){
   const now=Math.floor(Date.now()/1000),header=base64url(JSON.stringify({alg:"RS256",typ:"JWT"}));
   const claims=base64url(JSON.stringify({iss:account.client_email,scope:"https://www.googleapis.com/auth/firebase.messaging",aud:account.token_uri||"https://oauth2.googleapis.com/token",iat:now,exp:now+3600}));
   const unsigned=header+"."+claims;
-  const pem=account.private_key.replace(/-----BEGIN PRIVATE KEY-----|-----END PRIVATE KEY-----|\\s/g,"");
+  const pem=account.private_key.replace(/-----BEGIN PRIVATE KEY-----|-----END PRIVATE KEY-----|\s/g,"");
   const der=Uint8Array.from(atob(pem),c=>c.charCodeAt(0));
   const key=await crypto.subtle.importKey("pkcs8",der,{name:"RSASSA-PKCS1-v1_5",hash:"SHA-256"},false,["sign"]);
   const signature=new Uint8Array(await crypto.subtle.sign("RSASSA-PKCS1-v1_5",key,new TextEncoder().encode(unsigned)));
@@ -74,7 +74,7 @@ async function sendFcm(env,uid,title,body){
     const result=await response.json().catch(()=>({}));
     if(response.ok){delivered++;continue;}
     const details=JSON.stringify(result);
-    if(response.status===404||details.includes("UNREGISTERED")||details.includes("INVALID_ARGUMENT")){invalid.add(token);continue;}
+    if(response.status===404||details.includes("UNREGISTERED")){invalid.add(token);continue;}
     lastError="FCM HTTP "+response.status+": "+String(result?.error?.message||"Push delivery failed").slice(0,180);
   }
   if(invalid.size){tokens=tokens.filter(t=>!invalid.has(t));if(tokens.length)await env.ALERTS_KV.put(tokenKey,JSON.stringify(tokens),{expirationTtl:7776000});else await env.ALERTS_KV.delete(tokenKey);}
