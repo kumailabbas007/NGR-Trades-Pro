@@ -41,16 +41,51 @@ async function getFreshPrice(){
   if(!Number.isFinite(p)||p<=0||s?.status!=="fresh"||!Number.isFinite(a)||a<0||a>MAX_PRICE_AGE_SECONDS||!Number.isFinite(ts)||age< -30||age>MAX_PRICE_AGE_SECONDS)throw Error("Price quote is stale or invalid");
   return {price:p,updatedAt:d.updated_at};
 }
-async function sendNtfy(topic,title,message){
-  const r=await fetch("https://ntfy.sh/"+encodeURIComponent(topic),{method:"POST",headers:{"Title":title,"Priority":"high","Tags":"chart_with_upwards_trend"},body:message,signal:AbortSignal.timeout(12000)});
-  if(!r.ok){const retry=Number(r.headers.get("Retry-After"));const detail=await r.text().catch(()=>"");const e=Error("ntfy HTTP "+r.status+(Number.isFinite(retry)&&retry>0?"; retry after "+retry+" seconds":"")+(detail?"; "+detail.slice(0,180):""));e.status=r.status;e.retryAfterSeconds=Number.isFinite(retry)&&retry>0?retry:null;throw e;}
-  return true;
+let fcmAccessToken="",fcmAccessTokenExpiry=0;
+function base64url(input){const bytes=typeof input==="string"?new TextEncoder().encode(input):input;let binary="";for(const b of bytes)binary+=String.fromCharCode(b);return btoa(binary).replace(/=/g,"").replace(/\\+/g,"-").replace(/\\//g,"_");}
+async function getFcmAccessToken(env){
+  if(fcmAccessToken&&Date.now()<fcmAccessTokenExpiry-60000)return fcmAccessToken;
+  if(!env.FCM_SERVICE_ACCOUNT_JSON)throw Error("FCM service account is not configured on the Worker.");
+  let account;try{account=JSON.parse(env.FCM_SERVICE_ACCOUNT_JSON);}catch{throw Error("FCM_SERVICE_ACCOUNT_JSON is not valid JSON.");}
+  if(!account.client_email||!account.private_key||!account.project_id)throw Error("FCM service account JSON is missing required fields.");
+  const now=Math.floor(Date.now()/1000),header=base64url(JSON.stringify({alg:"RS256",typ:"JWT"}));
+  const claims=base64url(JSON.stringify({iss:account.client_email,scope:"https://www.googleapis.com/auth/firebase.messaging",aud:account.token_uri||"https://oauth2.googleapis.com/token",iat:now,exp:now+3600}));
+  const unsigned=header+"."+claims;
+  const pem=account.private_key.replace(/-----BEGIN PRIVATE KEY-----|-----END PRIVATE KEY-----|\\s/g,"");
+  const der=Uint8Array.from(atob(pem),c=>c.charCodeAt(0));
+  const key=await crypto.subtle.importKey("pkcs8",der,{name:"RSASSA-PKCS1-v1_5",hash:"SHA-256"},false,["sign"]);
+  const signature=new Uint8Array(await crypto.subtle.sign("RSASSA-PKCS1-v1_5",key,new TextEncoder().encode(unsigned)));
+  const assertion=unsigned+"."+base64url(signature);
+  const response=await fetch(account.token_uri||"https://oauth2.googleapis.com/token",{method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded"},body:new URLSearchParams({grant_type:"urn:ietf:params:oauth:grant-type:jwt-bearer",assertion}),signal:AbortSignal.timeout(12000)});
+  const data=await response.json().catch(()=>({}));
+  if(!response.ok||!data.access_token)throw Error("Google OAuth token request failed (HTTP "+response.status+"): "+String(data.error_description||data.error||"No access token").slice(0,180));
+  fcmAccessToken=data.access_token;fcmAccessTokenExpiry=Date.now()+Number(data.expires_in||3600)*1000;return fcmAccessToken;
+}
+async function sendFcm(env,uid,title,body){
+  const tokenKey="user-push:"+uid;
+  let tokens=await env.ALERTS_KV.get(tokenKey,"json");
+  if(!Array.isArray(tokens))tokens=[];
+  tokens=tokens.filter(t=>typeof t==="string"&&t.length>=100&&t.length<=4096);
+  if(!tokens.length)throw Error("No registered Firebase push device for this account.");
+  const account=JSON.parse(env.FCM_SERVICE_ACCOUNT_JSON||"{}"),projectId=account.project_id||"ngr-trades-pro",accessToken=await getFcmAccessToken(env);
+  let delivered=0;const invalid=new Set();let lastError="";
+  for(const token of tokens){
+    const response=await fetch("https://fcm.googleapis.com/v1/projects/"+encodeURIComponent(projectId)+"/messages:send",{method:"POST",headers:{"Authorization":"Bearer "+accessToken,"Content-Type":"application/json"},body:JSON.stringify({message:{token,data:{title:String(title).slice(0,100),body:String(body).slice(0,1000),url:"https://kumailabbas007.github.io/NGR-Trades-Pro/"},webpush:{headers:{Urgency:"high"}}}}),signal:AbortSignal.timeout(12000)});
+    const result=await response.json().catch(()=>({}));
+    if(response.ok){delivered++;continue;}
+    const details=JSON.stringify(result);
+    if(response.status===404||details.includes("UNREGISTERED")||details.includes("INVALID_ARGUMENT")){invalid.add(token);continue;}
+    lastError="FCM HTTP "+response.status+": "+String(result?.error?.message||"Push delivery failed").slice(0,180);
+  }
+  if(invalid.size){tokens=tokens.filter(t=>!invalid.has(t));if(tokens.length)await env.ALERTS_KV.put(tokenKey,JSON.stringify(tokens),{expirationTtl:7776000});else await env.ALERTS_KV.delete(tokenKey);}
+  if(!delivered)throw Error(lastError||"Firebase rejected all registered device tokens. Re-enable notifications in the app.");
+  return {delivered};
 }
 
 export default {async fetch(request,env){
   const url=new URL(request.url),origin=request.headers.get("Origin")||"";
   if(request.method==="OPTIONS")return origin===ALLOWED_ORIGIN?new Response(null,{status:204,headers:corsHeaders()}):new Response(null,{status:403});
-  if(url.pathname==="/health"&&request.method==="GET")return json({status:"online",service:"NGR Gold Alerts",kvConfigured:Boolean(env.ALERTS_KV),auth:"firebase-id-token",monitorIntervalSeconds:60,storageMode:"firebase-uid-array-v1",build:"ngr-pro-full-suite-2026-11-27"});
+  if(url.pathname==="/health"&&request.method==="GET")return json({status:"online",service:"NGR Gold Alerts",kvConfigured:Boolean(env.ALERTS_KV),auth:"firebase-id-token",monitorIntervalSeconds:60,storageMode:"firebase-uid-array-v1",build:"ngr-fcm-push-2026-11-28"});
   if(origin!==ALLOWED_ORIGIN)return json({error:"Origin not allowed"},403);
   if(!env.ALERTS_KV)return json({error:"Storage unavailable"},503);
 
@@ -172,23 +207,39 @@ export default {async fetch(request,env){
     }catch(e){return json({error:"Could not migrate existing alerts",detail:String(e?.message||e)},503);}
   }
 
-  if(url.pathname==="/test-notification"&&request.method==="POST"){
-    const topic=await env.ALERTS_KV.get(NOTIFY_PREFIX+user.uid);if(!validTopic(topic))return json({error:"Notification route not initialized. Refresh the alert screen."},409);
-    try{await request.json().catch(()=>({}));await sendNtfy(topic,"NGR TRADES PRO · Test notification","Success! Your NGR TRADES PRO notification route reached ntfy. Check that this message appears on your phone. This test does not verify future market alerts.");return json({success:true,acceptedByNtfy:true,message:"ntfy accepted the test notification"});}
-    catch(e){const status=e?.status===429?429:502;return json({error:"Test notification failed",detail:String(e?.message||e),retryAfterSeconds:e?.retryAfterSeconds||null},status);}
+  if(url.pathname==="/push-status"&&request.method==="GET"){
+    const tokens=await env.ALERTS_KV.get("user-push:"+user.uid,"json");
+    return json({enabled:Array.isArray(tokens)&&tokens.length>0,devices:Array.isArray(tokens)?tokens.length:0});
   }
-  if(url.pathname==="/notification-topic"&&request.method==="GET"){try{let topic=await env.ALERTS_KV.get(NOTIFY_PREFIX+user.uid);if(!topic){topic="ngr_"+Array.from(crypto.getRandomValues(new Uint8Array(24)),b=>b.toString(16).padStart(2,"0")).join("");await env.ALERTS_KV.put(NOTIFY_PREFIX+user.uid,topic);}const alerts=await read(env,key);if(alerts.some(a=>a.topic!==topic)){for(const a of alerts)a.topic=topic;await write(env,key,alerts);}return json({topic});}catch(e){return json({error:"Notification setup failed",detail:String(e?.message||e)},503);}}
+  if(url.pathname==="/push-token"&&request.method==="POST"){
+    try{
+      const body=await request.json(),token=body?.token;
+      if(typeof token!=="string"||token.length<100||token.length>4096)return json({error:"Invalid Firebase registration token."},400);
+      const tokenKey="user-push:"+user.uid;let tokens=await env.ALERTS_KV.get(tokenKey,"json");if(!Array.isArray(tokens))tokens=[];
+      tokens=[token,...tokens.filter(t=>t!==token)].slice(0,5);
+      await env.ALERTS_KV.put(tokenKey,JSON.stringify(tokens),{expirationTtl:7776000});
+      return json({success:true,devices:tokens.length});
+    }catch(e){return json({error:"Could not save push registration",detail:String(e?.message||e)},503);}
+  }
+  if(url.pathname==="/test-notification"&&request.method==="POST"){
+    try{
+      await request.json().catch(()=>({}));
+      const result=await sendFcm(env,user.uid,"NGR TRADES PRO · Test notification","Success! Firebase push notifications are connected on this device. This test confirms delivery now, not future market-feed timing.");
+      return json({success:true,acceptedByFcm:true,devices:result.delivered});
+    }catch(e){return json({error:"Test push failed",detail:String(e?.message||e)},502);}
+  }
   if(url.pathname==="/price"&&request.method==="GET"){try{return json(await getFreshPrice());}catch(e){return json({error:"Price feed unavailable",detail:String(e?.message||e)},503);}}
   if(url.pathname==="/alerts"&&request.method==="GET"){try{return json({alerts:await read(env,key)});}catch(e){return json({error:"Alert storage failed",detail:String(e?.message||e)},503);}}
   if(url.pathname==="/alerts"&&request.method==="POST"){
     try{
       if(!(request.headers.get("Content-Type")||"").toLowerCase().includes("application/json"))return json({error:"JSON required"},415);
       const raw=await request.text();if(raw.length>4096)return json({error:"Too large"},413);let b;try{b=JSON.parse(raw);}catch{return json({error:"Invalid JSON"},400);}
-      const level=Number(b.level),condition=b.condition,expiry="Until deleted",topic=await env.ALERTS_KV.get(NOTIFY_PREFIX+user.uid),isPercent=condition==="percent_up"||condition==="percent_down";
-      if(!Number.isFinite(level)||level<=0||level>1000000||condition!=="touch"||!validTopic(topic))return json({error:"Invalid target, movement, condition or topic"},400);
+      const level=Number(b.level),condition=b.condition,expiry="Until deleted",pushTokens=await env.ALERTS_KV.get("user-push:"+user.uid,"json");
+      if(!Number.isFinite(level)||level<=0||level>1000000||condition!=="touch")return json({error:"Enter a valid gold price target."},400);
+      if(!Array.isArray(pushTokens)||!pushTokens.length)return json({error:"Enable Firebase push notifications on this device before creating a price alert."},409);
       const alerts=await read(env,key);if(alerts.length>=MAX_ALERTS_PER_DEVICE)return json({error:"Limit of 20 alerts per account"},429);
       const baselinePrice=null;
-      const now=Date.now(),alert={id:crypto.randomUUID(),symbol:"XAUUSD",condition,level,baselinePrice,topic,lastObservedPrice:(await getFreshPrice()).price,createdAt:now,expiry,expiresAt:expiryTime(expiry,now)};
+      const now=Date.now(),alert={id:crypto.randomUUID(),symbol:"XAUUSD",condition,level,baselinePrice,lastObservedPrice:(await getFreshPrice()).price,createdAt:now,expiry,expiresAt:expiryTime(expiry,now)};
       alerts.push(alert);await env.ALERTS_KV.put(key,JSON.stringify(alerts));return json({success:true,alert},201);
     }catch(e){console.log("Alert create error:",e?.message||e);return json({error:"Alert storage failed",detail:String(e?.message||e)},503);}
   }
@@ -202,7 +253,7 @@ export default {async fetch(request,env){
 async function checkAlerts(env){
   if(!env.ALERTS_KV)return;
   try{
-    for(const prefix of [USER_PREFIX,LEGACY_PREFIX]){
+    for(const prefix of [USER_PREFIX]){
       let page=await env.ALERTS_KV.list({prefix,limit:100});
       let cursor=page.list_complete?undefined:page.cursor;
       while(true){
@@ -232,8 +283,8 @@ async function checkAlerts(env){
             }
             const msg=["NGR TRADES PRO | XAU/USD",targetText,"Observed spot price: $"+market.price.toFixed(2),"Price timestamp: "+market.updatedAt,"Indicative spot price; broker prices may differ. Verify before acting."].join("\\n");
             try{
-              await sendNtfy(a.topic,"NGR Gold Price Alert",msg);
-              changed=true;console.log("ntfy accepted alert:",a.id);
+              await sendFcm(env,k.name.startsWith(USER_PREFIX)?k.name.slice(USER_PREFIX.length):"", "NGR Gold Price Alert",msg);
+              changed=true;console.log("FCM accepted alert:",a.id);
             }catch(e){
               if(e?.status===429)a.retryAfterAt=Date.now()+((e.retryAfterSeconds||900)*1000);
               keep.push(a);changed=true;console.log("Alert delivery failed; retained for retry:",a.id,e?.message||e);
