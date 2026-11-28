@@ -202,25 +202,47 @@ async function checkAlerts(env){
   if(!env.ALERTS_KV)return;
   try{
     for(const prefix of [USER_PREFIX,LEGACY_PREFIX]){
-      let page=await env.ALERTS_KV.list({prefix,limit:100}),cursor=page.list_complete?undefined:page.cursor,market=null;
+      let page=await env.ALERTS_KV.list({prefix,limit:100});
+      let cursor=page.list_complete?undefined:page.cursor;
       while(true){
         for(const k of page.keys){
-          let alerts=await read(env,k.name);
+          const alerts=await read(env,k.name);
           if(!alerts.length){await env.ALERTS_KV.delete(k.name);continue;}
-          if(!market)market=await getFreshPrice();
+          let market;
+          try{market=await getFreshPrice();}catch(err){console.log("Monitor price unavailable; leaving alerts untouched:",err?.message||err);continue;}
           const keep=[];let changed=false;
           for(const a of alerts){
             if(a.retryAfterAt&&Date.now()<a.retryAfterAt){keep.push(a);continue;}
-            let hit=false,targetText="";if(a.condition==="touch"){const prev=Number(a.lastObservedPrice);hit=market.price===a.level||(prev<a.level&&market.price>=a.level)||(prev>a.level&&market.price<=a.level);targetText="Gold crossed your target $"+Number(a.level).toFixed(2)+"."; }else if(a.condition==="above"){hit=market.price>=a.level;targetText="Target at or above $"+Number(a.level).toFixed(2);}else if(a.condition==="below"){hit=market.price<=a.level;targetText="Target at or below $"+Number(a.level).toFixed(2);}else{const baseline=Number(a.baselinePrice),move=baseline>0?((market.price-baseline)/baseline)*100:0;hit=a.condition==="percent_up"?move>=Number(a.level):move<=-Number(a.level);targetText=(a.condition==="percent_up"?"Rise ":"Fall ")+Number(a.level).toFixed(2)+"% from baseline $"+baseline.toFixed(2)+" (current move "+(move>=0?"+":"")+move.toFixed(2)+"%).";}
-            if(!hit){if(a.condition==="touch")a.lastObservedPrice=market.price;keep.push(a);changed=true;continue;
+            const level=Number(a.level),prev=Number(a.lastObservedPrice);
+            let hit=false,targetText="";
+            if(a.condition==="touch"){
+              hit=market.price===level||(Number.isFinite(prev)&&prev<level&&market.price>=level)||(Number.isFinite(prev)&&prev>level&&market.price<=level);
+              targetText="Gold crossed your target $"+level.toFixed(2)+".";
+            }else if(a.condition==="above"){hit=market.price>=level;targetText="Target at or above $"+level.toFixed(2);}
+            else if(a.condition==="below"){hit=market.price<=level;targetText="Target at or below $"+level.toFixed(2);}
+            else{
+              const baseline=Number(a.baselinePrice),move=baseline>0?((market.price-baseline)/baseline)*100:0;
+              hit=a.condition==="percent_up"?move>=Number(a.level):move<=-Number(a.level);
+              targetText=(a.condition==="percent_up"?"Rise ":"Fall ")+Number(a.level).toFixed(2)+"% from baseline $"+baseline.toFixed(2)+" (current move "+(move>=0?"+":"")+move.toFixed(2)+"%).";
+            }
+            if(!hit){
+              if(a.condition==="touch")a.lastObservedPrice=market.price;
+              keep.push(a);changed=true;continue;
+            }
             const msg=["NGR TRADES PRO | XAU/USD",targetText,"Observed spot price: $"+market.price.toFixed(2),"Price timestamp: "+market.updatedAt,"Indicative spot price; broker prices may differ. Verify before acting."].join("\\n");
-            try{await sendNtfy(a.topic,"NGR Gold Price Alert",msg);changed=true;console.log("ntfy accepted alert:",a.id);}
-            catch(e){if(e?.status===429){const delay=(e.retryAfterSeconds||900)*1000;a.retryAfterAt=Date.now()+delay;changed=true;console.log("ntfy rate limited; alert paused until retry:",a.id,delay);}keep.push(a);console.log("Alert delivery failed; will retry:",a.id,e?.message||e);}
+            try{
+              await sendNtfy(a.topic,"NGR Gold Price Alert",msg);
+              changed=true;console.log("ntfy accepted alert:",a.id);
+            }catch(e){
+              if(e?.status===429)a.retryAfterAt=Date.now()+((e.retryAfterSeconds||900)*1000);
+              keep.push(a);changed=true;console.log("Alert delivery failed; retained for retry:",a.id,e?.message||e);
+            }
           }
           if(changed||keep.length!==alerts.length)await write(env,k.name,keep);
         }
         if(!cursor)break;
-        page=await env.ALERTS_KV.list({prefix,cursor,limit:100});cursor=page.list_complete?undefined:page.cursor;
+        page=await env.ALERTS_KV.list({prefix,cursor,limit:100});
+        cursor=page.list_complete?undefined:page.cursor;
       }
     }
   }catch(e){console.log("Scheduled alert check failed:",e?.message||e);}
