@@ -389,4 +389,4 @@ auth.getRedirectResult().catch(e=>showAuthMessage(e.message||"Google sign-in fai
 window.addEventListener('focus',syncAlerts);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)syncAlerts()});
 if('serviceWorker'in navigator&&location.protocol.startsWith('http'))addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(()=>{}));
-</script><script>(function(){const s=document.getElementById('ngrSplash');if(s){setTimeout(()=>s.classList.add('dismiss'),2400);setTimeout(()=>s.remove(),3100);}})();</script></body></html>
+</script><script>(function(){const s=document.getElementById('ngrSplash');if(!s)return;try{if(sessionStorage.getItem('ngrIntroPlayed')){s.remove();return;}sessionStorage.setItem('ngrIntroPlayed','1');}catch(e){}setTimeout(()=>s.classList.add('dismiss'),2400);setTimeout(()=>s.remove(),3100);})();</script></body></html>
