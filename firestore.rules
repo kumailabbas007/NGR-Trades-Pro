@@ -1,0 +1,38 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function markerPath(uid) {
+      return /databases/$(database)/documents/ngrRegisteredUsers/$(uid);
+    }
+    function counterPath() {
+      return /databases/$(database)/documents/appStats/registeredUsers;
+    }
+
+    match /ngrRegisteredUsers/{uid} {
+      allow read: if request.auth != null && request.auth.uid == uid;
+      allow create: if request.auth != null
+        && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['createdAt'])
+        && request.resource.data.createdAt == request.time
+        && getAfter(counterPath()).data.count == (exists(counterPath()) ? get(counterPath()).data.count + 1 : 1401);
+      allow update, delete: if false;
+    }
+
+    match /appStats/registeredUsers {
+      allow read: if request.auth != null;
+      allow create: if request.auth != null
+        && request.resource.data.keys().hasOnly(['count', 'updatedAt'])
+        && request.resource.data.count == 1401
+        && request.resource.data.updatedAt == request.time
+        && getAfter(markerPath(request.auth.uid)).data.createdAt == request.time
+        && !exists(markerPath(request.auth.uid));
+      allow update: if request.auth != null
+        && request.resource.data.keys().hasOnly(['count', 'updatedAt'])
+        && request.resource.data.count == resource.data.count + 1
+        && request.resource.data.updatedAt == request.time
+        && getAfter(markerPath(request.auth.uid)).data.createdAt == request.time
+        && !exists(markerPath(request.auth.uid));
+      allow delete: if false;
+    }
+  }
+}
