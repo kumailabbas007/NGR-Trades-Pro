@@ -186,7 +186,7 @@ const { chromium } = require('playwright');
     // Returning to Home must make the next Android/browser Back press show Exit,
     // never replay the previous Alerts tab from the navigation history.
     await page.locator('nav.bottom button[data-screen="home"]').click();
-    await page.goBack();
+    await page.evaluate(() => history.back());
     await page.waitForFunction(() => document.querySelector('#ngrExitModal')?.classList.contains('open'), { timeout: 5000 });
     if (!(await page.locator('#home').evaluate(el => el.classList.contains('active')))) {
       throw new Error('Back from Home navigated away instead of keeping Home active.');
