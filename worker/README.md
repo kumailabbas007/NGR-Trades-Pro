@@ -23,7 +23,7 @@ Never commit service-account JSON, API keys, or other secrets.
 
 ## Authentication and origin
 
-- `GET /health` is public and reports status/configuration booleans only.
+- `GET /health` is public and reports status/configuration booleans only, including whether the optional Gemini AI secret is configured.
 - All other API routes require a Firebase ID token in `Authorization: Bearer <token>`.
 - The Worker verifies the token with Firebase Identity Toolkit and requires a verified email.
 - Browser requests are restricted to the GitHub Pages origin `https://kumailabbas007.github.io`.
@@ -31,7 +31,7 @@ Never commit service-account JSON, API keys, or other secrets.
 
 ## API
 
-- `GET /health`: public service status, KV/FCM configuration booleans, and monitor interval.
+- `GET /health`: public service status, KV/FCM/optional AI configuration booleans, and monitor interval.
 - `POST /claim-device`: migrate a legacy device alert list into the signed-in Firebase account.
 - `GET /push-status`: check whether the signed-in account has registered push devices.
 - `POST /push-token`: register a Firebase web-push token for the signed-in account.
