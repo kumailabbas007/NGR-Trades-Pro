@@ -61,8 +61,9 @@ const { chromium } = require('playwright');
         firestore: () => firestore,
         messaging: () => messaging
       };
-      window.firebase.firestore = firestore.constructor;
-      window.firebase.firestore.FieldValue = firestore.FieldValue;
+      const firestoreFactory = () => firestore;
+      firestoreFactory.FieldValue = firestore.FieldValue;
+      window.firebase.firestore = firestoreFactory;
     })();
   `;
   await page.route('https://www.gstatic.com/firebasejs/**', route => route.fulfill({ status: 200, contentType: 'application/javascript', body: firebaseStub }));
