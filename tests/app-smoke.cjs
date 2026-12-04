@@ -201,6 +201,17 @@ const { chromium } = require('playwright');
       throw new Error('Back from Home replayed the previous Alerts screen.');
     }
     await page.locator('#ngrExitModal button').filter({ hasText: 'Wait' }).click();
+    // Exit must request two Back traversals: first consumes the guard entry,
+    // second leaves the standalone app/browser history instead of calling blocked window.close().
+    await page.evaluate(() => {
+      window.__exitBackCalls = 0;
+      history.back = () => { window.__exitBackCalls += 1; };
+    });
+    await page.locator('#ngrExitModal button').filter({ hasText: 'Exit' }).click();
+    if (await page.evaluate(() => window.__exitBackCalls) !== 1) throw new Error('Exit did not start Android Back navigation.');
+    await page.evaluate(() => window.dispatchEvent(new PopStateEvent('popstate', { state: { ngrApp: true, screen: 'home', base: true } })));
+    if (await page.evaluate(() => window.__exitBackCalls) !== 2) throw new Error('Exit did not leave the app after consuming its navigation guard.');
+    if (await page.evaluate(() => window.ngrExitRequested)) throw new Error('Exit navigation flag was not cleared.');
 
     // Full-screen chart route must open as a separate page.
     await page.locator('nav.bottom button[data-screen="charts"]').click();
