@@ -5,8 +5,10 @@ const { chromium } = require('playwright');
   const page = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, deviceScaleFactor: 1 });
   const pageErrors = [];
   let alerts = [];
+  const dialogs = [];
+  const workerCalls = [];
   page.on('pageerror', error => pageErrors.push(error.message));
-  page.on('dialog', dialog => dialog.accept());
+  page.on('dialog', dialog => { dialogs.push(dialog.message()); dialog.accept(); });
 
   // Keep CI deterministic: simulate a verified Firebase session and the alert API.
   const firebaseStub = `
@@ -70,6 +72,7 @@ const { chromium } = require('playwright');
   await page.route('https://ngr-gold-alerts.kumail551255.workers.dev/**', async route => {
     const request = route.request();
     const url = new URL(request.url());
+    workerCalls.push(request.method() + ' ' + url.pathname);
     if (url.pathname === '/health') return route.fulfill({ json: { status: 'online', monitorIntervalSeconds: 60 } });
     if (url.pathname === '/claim-device') return route.fulfill({ json: { success: true, migrated: 0, activeAlerts: alerts.length } });
     if (url.pathname === '/push-token' && request.method() === 'POST') return route.fulfill({ json: { success: true, devices: 1 } });
@@ -152,8 +155,13 @@ const { chromium } = require('playwright');
     }
     await page.locator('#alertLevel').fill('2700');
     await page.locator('#alertForm button').filter({ hasText: 'Set price alert' }).click();
-    await page.waitForFunction(() => document.querySelector('#alertList')?.textContent.includes('2700'));
-    if (!(await page.locator('#alertList').textContent()).includes('2700')) throw new Error('Cloud alert did not appear in the list.');
+    await page.waitForTimeout(1200);
+    const alertListText = await page.locator('#alertList').textContent();
+    if (!alertListText.includes('2700')) {
+      const status = await page.locator('#alertStatus').textContent();
+      const notificationStatus = await page.locator('#notificationSetupStatus').textContent();
+      throw new Error('Cloud alert did not appear. Alert list: ' + alertListText + ' | Alert status: ' + status + ' | Notification status: ' + notificationStatus + ' | Dialogs: ' + dialogs.join(' || ') + ' | Worker calls: ' + workerCalls.join(', '));
+    }
     await page.locator('#alertList button').filter({ hasText: 'Delete' }).click();
     await page.waitForFunction(() => document.querySelector('#alertList')?.textContent.includes('No active alerts'));
     if (!(await page.locator('#alertList').textContent()).includes('No active alerts')) throw new Error('Cloud alert deletion failed.');
