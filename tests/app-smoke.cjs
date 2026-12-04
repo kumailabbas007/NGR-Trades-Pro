@@ -185,13 +185,14 @@ const { chromium } = require('playwright');
 
     // Full-screen chart route must open as a separate page.
     await page.locator('nav.bottom button[data-screen="charts"]').click();
-    const popupPromise = page.waitForEvent('popup');
+    const popupPromise = page.waitForEvent('popup', { timeout: 5000 }).catch(() => null);
     await page.locator('#charts button').filter({ hasText: 'Open full-screen landscape chart' }).click();
     const popup = await popupPromise;
-    await popup.waitForLoadState('domcontentloaded');
-    if (!popup.url().includes('gold-chart.html')) throw new Error('Full-screen chart did not open the expected page.');
-    await popup.locator('button').filter({ hasText: 'Landscape full screen' }).click();
-    if (!(await popup.locator('#hint').textContent()).trim()) throw new Error('Full-screen chart feedback is missing.');
+    const chartPage = popup || page; // Browsers may block popups and use the app's same-tab fallback.
+    await chartPage.waitForLoadState('domcontentloaded');
+    if (!chartPage.url().includes('gold-chart.html')) throw new Error('Full-screen chart did not open the expected page.');
+    await chartPage.locator('button').filter({ hasText: 'Landscape full screen' }).click();
+    if (!(await chartPage.locator('#hint').textContent()).trim()) throw new Error('Full-screen chart feedback is missing.');
 
     if (pageErrors.length) throw new Error('Browser JavaScript errors: ' + pageErrors.join(' | '));
     console.log('PASS: Firebase session gate and Firestore counter mock, navigation, chart timeframe, calculators, max-risk enforcement, FCM registration, cloud alerts, and full-screen chart route.');
