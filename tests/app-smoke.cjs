@@ -13,6 +13,14 @@ const { chromium } = require('playwright');
   // The smoke test does not need a real browser push subscription. Provide a
   // deterministic registration so external widgets cannot delay the load event.
   await page.addInitScript(() => {
+    // Chromium headless may report notifications as denied despite context grants.
+    // The app only reads this permission state in the smoke test; FCM is mocked.
+    try {
+      Object.defineProperty(window.Notification, 'permission', {
+        configurable: true,
+        get: () => 'granted'
+      });
+    } catch {}
     const registration = { scope: location.origin + '/', showNotification: async () => {} };
     Object.defineProperty(navigator, 'serviceWorker', {
       configurable: true,
