@@ -6,6 +6,9 @@ on:
       - "worker/**"
       - ".github/workflows/deploy-worker.yml"
   workflow_dispatch:
+concurrency:
+  group: ngr-gold-alerts-worker-deploy
+  cancel-in-progress: false
 jobs:
   deploy:
     runs-on: ubuntu-latest
@@ -73,4 +76,4 @@ jobs:
       - name: Smoke test Worker health and configuration
         run: |
           curl --fail --silent --show-error https://ngr-gold-alerts.kumail551255.workers.dev/health > health.json
-          node -e 'const h=require("./health.json"); if(h.status!=="online" || !h.kvConfigured || !h.fcmConfigured || h.monitorIntervalSeconds!==60) { console.error("Worker health check failed", h); process.exit(1); } console.log("Worker health, KV binding and one-minute schedule configuration verified.");'
+          node -e 'const h=require("./health.json"); if(h.status!=="online" || !h.kvConfigured || !h.fcmConfigured || typeof h.aiConfigured!=="boolean" || h.monitorIntervalSeconds!==60) { console.error("Worker health check failed", h); process.exit(1); } console.log("Worker health, KV, FCM, AI configuration status and one-minute schedule verified. Gemini configured: "+h.aiConfigured);'
