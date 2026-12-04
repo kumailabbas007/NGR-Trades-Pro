@@ -66,17 +66,30 @@ async function sendFcm(env,uid,title,body){
   tokens=tokens.filter(t=>typeof t==="string"&&t.length>=100&&t.length<=4096);
   if(!tokens.length)throw Error("No registered Firebase push device for this account.");
   const account=JSON.parse(env.FCM_SERVICE_ACCOUNT_JSON||"{}"),projectId=account.project_id||"ngr-trades-pro",accessToken=await getFcmAccessToken(env);
-  let delivered=0;const invalid=new Set();let lastError="";
+  let delivered=0;const invalid=new Set();let lastError="",lastStatus=0,retryAfterSeconds=900;
   for(const token of tokens){
     const response=await fetch("https://fcm.googleapis.com/v1/projects/"+encodeURIComponent(projectId)+"/messages:send",{method:"POST",headers:{"Authorization":"Bearer "+accessToken,"Content-Type":"application/json"},body:JSON.stringify({message:{token,data:{title:String(title).slice(0,100),body:String(body).slice(0,1000),url:"https://kumailabbas007.github.io/NGR-Trades-Pro/"},webpush:{headers:{Urgency:"high"}}}}),signal:AbortSignal.timeout(12000)});
     const result=await response.json().catch(()=>({}));
     if(response.ok){delivered++;continue;}
     const details=JSON.stringify(result);
     if(response.status===404||details.includes("UNREGISTERED")){invalid.add(token);continue;}
+    lastStatus=response.status;
+    const retryHeader=response.headers.get("Retry-After");
+    if(retryHeader){
+      const seconds=Number(retryHeader);
+      const dateDelay=(Date.parse(retryHeader)-Date.now())/1000;
+      if(Number.isFinite(seconds)&&seconds>0)retryAfterSeconds=Math.min(86400,Math.ceil(seconds));
+      else if(Number.isFinite(dateDelay)&&dateDelay>0)retryAfterSeconds=Math.min(86400,Math.ceil(dateDelay));
+    }
     lastError="FCM HTTP "+response.status+": "+String(result?.error?.message||"Push delivery failed").slice(0,180);
   }
   if(invalid.size){tokens=tokens.filter(t=>!invalid.has(t));if(tokens.length)await env.ALERTS_KV.put(tokenKey,JSON.stringify(tokens),{expirationTtl:7776000});else await env.ALERTS_KV.delete(tokenKey);}
-  if(!delivered)throw Error(lastError||"Firebase rejected all registered device tokens. Re-enable notifications in the app.");
+  if(!delivered){
+    const error=new Error(lastError||"Firebase rejected all registered device tokens. Re-enable notifications in the app.");
+    error.status=lastStatus;
+    error.retryAfterSeconds=retryAfterSeconds;
+    throw error;
+  }
   return {delivered};
 }
 
