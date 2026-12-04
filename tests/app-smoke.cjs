@@ -9,6 +9,7 @@ const { chromium } = require('playwright');
   const workerCalls = [];
   page.on('pageerror', error => pageErrors.push(error.message));
   page.on('dialog', dialog => { dialogs.push(dialog.message()); dialog.accept(); });
+  await page.context().grantPermissions(['notifications'], { origin: 'http://127.0.0.1:8000' });
 
   // Keep CI deterministic: simulate a verified Firebase session and the alert API.
   const firebaseStub = `
@@ -147,7 +148,6 @@ const { chromium } = require('playwright');
     if (!(await page.locator('#pResult').textContent()).includes('Above saved max risk')) throw new Error('Position sizing did not enforce the saved maximum risk.');
 
     // Authenticated Firebase push registration and cloud alert creation/deletion.
-    await page.context().grantPermissions(['notifications']);
     await page.locator('nav.bottom button[data-screen="alerts"]').click();
     await page.locator('#alerts button').filter({ hasText: 'Add alert' }).click();
     if (!(await page.locator('#alertOverlay').evaluate(el => el.classList.contains('open')))) {
