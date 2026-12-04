@@ -10,6 +10,15 @@ const { chromium } = require('playwright');
   page.on('pageerror', error => pageErrors.push(error.message));
   page.on('dialog', dialog => { dialogs.push(dialog.message()); dialog.accept(); });
   await page.context().grantPermissions(['notifications'], { origin: 'http://127.0.0.1:8000' });
+  // The smoke test does not need a real browser push subscription. Provide a
+  // deterministic registration so external widgets cannot delay the load event.
+  await page.addInitScript(() => {
+    const registration = { scope: location.origin + '/', showNotification: async () => {} };
+    Object.defineProperty(navigator, 'serviceWorker', {
+      configurable: true,
+      value: { ready: Promise.resolve(registration), register: async () => registration }
+    });
+  });
 
   // Keep CI deterministic: simulate a verified Firebase session and the alert API.
   const firebaseStub = `
