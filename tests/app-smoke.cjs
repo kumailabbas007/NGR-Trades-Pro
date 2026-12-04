@@ -113,6 +113,12 @@ const { chromium } = require('playwright');
 
   try {
     await page.goto('http://127.0.0.1:8000/', { waitUntil: 'domcontentloaded' });
+    // The exit dialog must be invisible on initial load and after a refresh.
+    const exitInitiallyHidden = await page.locator('#ngrExitModal').evaluate(el => getComputedStyle(el).display === 'none' && !el.classList.contains('open'));
+    if (!exitInitiallyHidden) throw new Error('Exit confirmation appeared during initial app load.');
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    const exitAfterRefreshHidden = await page.locator('#ngrExitModal').evaluate(el => getComputedStyle(el).display === 'none' && !el.classList.contains('open'));
+    if (!exitAfterRefreshHidden) throw new Error('Exit confirmation appeared after app refresh.');
     await page.waitForFunction(() => document.body.classList.contains('authenticated'));
     if (!(await page.locator('#authGate').evaluate(el => el.classList.contains('hide')))) {
       throw new Error('Verified Firebase session did not unlock the app.');
