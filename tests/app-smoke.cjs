@@ -183,6 +183,19 @@ const { chromium } = require('playwright');
     await page.waitForFunction(() => document.querySelector('#alertList')?.textContent.includes('No active alerts'));
     if (!(await page.locator('#alertList').textContent()).includes('No active alerts')) throw new Error('Cloud alert deletion failed.');
 
+    // Returning to Home must make the next Android/browser Back press show Exit,
+    // never replay the previous Alerts tab from the navigation history.
+    await page.locator('nav.bottom button[data-screen="home"]').click();
+    await page.goBack();
+    await page.waitForFunction(() => document.querySelector('#ngrExitModal')?.classList.contains('open'), { timeout: 5000 });
+    if (!(await page.locator('#home').evaluate(el => el.classList.contains('active')))) {
+      throw new Error('Back from Home navigated away instead of keeping Home active.');
+    }
+    if (await page.locator('#alerts').evaluate(el => el.classList.contains('active'))) {
+      throw new Error('Back from Home replayed the previous Alerts screen.');
+    }
+    await page.locator('#ngrExitModal button').filter({ hasText: 'Wait' }).click();
+
     // Full-screen chart route must open as a separate page.
     await page.locator('nav.bottom button[data-screen="charts"]').click();
     const popupPromise = page.waitForEvent('popup', { timeout: 5000 }).catch(() => null);
@@ -195,7 +208,7 @@ const { chromium } = require('playwright');
     if (!(await chartPage.locator('#hint').textContent()).trim()) throw new Error('Full-screen chart feedback is missing.');
 
     if (pageErrors.length) throw new Error('Browser JavaScript errors: ' + pageErrors.join(' | '));
-    console.log('PASS: Firebase session gate and Firestore counter mock, navigation, chart timeframe, calculators, max-risk enforcement, FCM registration, cloud alerts, and full-screen chart route.');
+    console.log('PASS: Firebase session gate and Firestore counter mock, navigation, chart timeframe, calculators, max-risk enforcement, FCM registration, cloud alerts, Home exit confirmation, and full-screen chart route.');
   } finally {
     await browser.close();
   }
