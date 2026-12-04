@@ -27,7 +27,42 @@ const { chromium } = require('playwright');
       function authFactory() { return auth; }
       authFactory.Auth = { Persistence: { LOCAL: 'local' } };
       authFactory.GoogleAuthProvider = function GoogleAuthProvider() {};
-      window.firebase = { initializeApp() {}, auth: authFactory };
+      const firestore = {
+        collection(name) {
+          return { doc(id) {
+            return {
+              id, collection: name,
+              onSnapshot(options, next) {
+                if (typeof options === 'function') next = options;
+                if (typeof next === 'function') setTimeout(() => next({ exists: true, data: () => ({ count: 1400 }) }), 0);
+                return () => {};
+              }
+            };
+          }};
+        },
+        async runTransaction(callback) {
+          const writes = [];
+          const tx = {
+            async get(ref) { return { exists: false, data: () => ({ count: 1400 }) }; },
+            set(ref, value) { writes.push({ ref, value }); }
+          };
+          await callback(tx);
+          return writes;
+        }
+      };
+      firestore.FieldValue = { serverTimestamp: () => 'mock-server-timestamp' };
+      const messaging = {
+        onMessage() {},
+        async getToken() { return 'mock-fcm-registration-token-' + 'x'.repeat(180); }
+      };
+      window.firebase = {
+        initializeApp() {},
+        auth: authFactory,
+        firestore: () => firestore,
+        messaging: () => messaging
+      };
+      window.firebase.firestore = firestore.constructor;
+      window.firebase.firestore.FieldValue = firestore.FieldValue;
     })();
   `;
   await page.route('https://www.gstatic.com/firebasejs/**', route => route.fulfill({ status: 200, contentType: 'application/javascript', body: firebaseStub }));
@@ -36,6 +71,8 @@ const { chromium } = require('playwright');
     const url = new URL(request.url());
     if (url.pathname === '/health') return route.fulfill({ json: { status: 'online', monitorIntervalSeconds: 60 } });
     if (url.pathname === '/claim-device') return route.fulfill({ json: { success: true, migrated: 0, activeAlerts: alerts.length } });
+    if (url.pathname === '/push-token' && request.method() === 'POST') return route.fulfill({ json: { success: true, devices: 1 } });
+    if (url.pathname === '/push-status') return route.fulfill({ json: { enabled: true, devices: 1 } });
     if (url.pathname === '/price') return route.fulfill({ json: { price: 2650, updatedAt: new Date().toISOString() } });
     if (url.pathname === '/alerts' && request.method() === 'GET') return route.fulfill({ json: { alerts } });
     if (url.pathname === '/alerts' && request.method() === 'POST') {
@@ -48,7 +85,7 @@ const { chromium } = require('playwright');
       alerts = alerts.filter(item => item.id !== url.searchParams.get('id'));
       return route.fulfill({ json: { success: true } });
     }
-    if (url.pathname === '/test-notification') return route.fulfill({ json: { success: true, acceptedByNtfy: true } });
+    if (url.pathname === '/test-notification') return route.fulfill({ json: { success: true, acceptedByFcm: true, devices: 1 } });
     return route.fulfill({ status: 404, json: { error: 'Not found' } });
   });
 
@@ -105,14 +142,15 @@ const { chromium } = require('playwright');
     await page.locator('#toolPosition button').filter({ hasText: 'Calculate' }).click();
     if (!(await page.locator('#pResult').textContent()).includes('Above saved max risk')) throw new Error('Position sizing did not enforce the saved maximum risk.');
 
-    // Authenticated cloud alert creation and deletion.
+    // Authenticated Firebase push registration and cloud alert creation/deletion.
+    await page.context().grantPermissions(['notifications']);
     await page.locator('nav.bottom button[data-screen="alerts"]').click();
-    await page.locator('#ntfyTopic').fill('NGRSmokeTopic2026');
-    await page.locator('#alerts button').filter({ hasText: 'Save topic' }).click();
     await page.locator('#alerts button').filter({ hasText: 'Add alert' }).click();
+    if (!(await page.locator('#alertOverlay').evaluate(el => el.classList.contains('open')))) {
+      throw new Error('Add alert did not open the alert popup.');
+    }
     await page.locator('#alertLevel').fill('2700');
-    await page.locator('#alertExpiry').selectOption({ label: '24 hours' });
-    await page.locator('#alertForm button').filter({ hasText: 'Create cloud alert' }).click();
+    await page.locator('#alertForm button').filter({ hasText: 'Set price alert' }).click();
     await page.waitForFunction(() => document.querySelector('#alertList')?.textContent.includes('2700'));
     if (!(await page.locator('#alertList').textContent()).includes('2700')) throw new Error('Cloud alert did not appear in the list.');
     await page.locator('#alertList button').filter({ hasText: 'Delete' }).click();
@@ -130,7 +168,7 @@ const { chromium } = require('playwright');
     if (!(await popup.locator('#hint').textContent()).trim()) throw new Error('Full-screen chart feedback is missing.');
 
     if (pageErrors.length) throw new Error('Browser JavaScript errors: ' + pageErrors.join(' | '));
-    console.log('PASS: Firebase session gate, navigation, chart timeframe, calculators, max-risk enforcement, cloud alerts, and full-screen chart route.');
+    console.log('PASS: Firebase session gate and Firestore counter mock, navigation, chart timeframe, calculators, max-risk enforcement, FCM registration, cloud alerts, and full-screen chart route.');
   } finally {
     await browser.close();
   }
