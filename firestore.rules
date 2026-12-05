@@ -40,6 +40,36 @@ service cloud.firestore {
       allow delete: if false;
     }
 
+    match /userJournals/{uid}/trades/{tradeId} {
+      function ownsJournal() {
+        return request.auth != null
+          && request.auth.uid == uid
+          && request.auth.token.email_verified == true;
+      }
+      function validTrade(data) {
+        return data.keys().hasAll(['id', 'date', 'symbol', 'side', 'entry', 'exit', 'lots', 'contract', 'pnl', 'setup', 'timeframe', 'emotion', 'rules', 'notes', 'screenshot'])
+          && data.keys().hasOnly(['id', 'date', 'symbol', 'side', 'entry', 'exit', 'lots', 'contract', 'pnl', 'setup', 'timeframe', 'emotion', 'rules', 'notes', 'screenshot'])
+          && data.id == tradeId
+          && data.date is string && data.date.size() <= 40
+          && data.symbol is string && data.symbol.size() > 0 && data.symbol.size() <= 20
+          && data.side in ['BUY', 'SELL']
+          && data.entry is number && data.entry > 0
+          && data.exit is number && data.exit > 0
+          && data.lots is number && data.lots > 0
+          && data.contract is number && data.contract > 0
+          && data.pnl is number
+          && data.setup is string && data.setup.size() <= 80
+          && data.timeframe is string && data.timeframe.size() <= 10
+          && data.emotion is string && data.emotion.size() <= 40
+          && data.rules is string && data.rules.size() <= 20
+          && data.notes is string && data.notes.size() <= 2000
+          && data.screenshot is string && data.screenshot.size() <= 400000;
+      }
+      allow get, list: if ownsJournal();
+      allow create, update: if ownsJournal() && validTrade(request.resource.data);
+      allow delete: if ownsJournal();
+    }
+
     match /supportReports/{reportId} {
       allow create: if request.auth != null
         && request.auth.token.email_verified == true
