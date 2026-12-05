@@ -46,6 +46,8 @@ jobs:
           }
           console.log('Required app files and primary sections are present.');
           NODE
+      - name: Run NGR Support Center security checks
+        run: node tests/support-security.cjs
       - name: Run mobile browser smoke tests
         run: |
           npm install --no-save playwright
