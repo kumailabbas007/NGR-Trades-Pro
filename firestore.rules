@@ -7,6 +7,11 @@ service cloud.firestore {
     function counterPath() {
       return /databases/$(database)/documents/appStats/registeredUsers;
     }
+    function isSupportAdmin() {
+      return request.auth != null
+        && request.auth.token.email == 'kumail551255@gmail.com'
+        && request.auth.token.email_verified == true;
+    }
 
     match /ngrRegisteredUsers/{uid} {
       allow read: if request.auth != null && request.auth.uid == uid;
@@ -32,6 +37,30 @@ service cloud.firestore {
         && request.resource.data.updatedAt == request.time
         && getAfter(markerPath(request.auth.uid)).data.createdAt == request.time
         && !exists(markerPath(request.auth.uid));
+      allow delete: if false;
+    }
+
+    match /supportReports/{reportId} {
+      allow create: if request.auth != null
+        && request.auth.token.email_verified == true
+        && request.resource.data.keys().hasOnly(['uid', 'email', 'displayName', 'type', 'message', 'status', 'createdAt'])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.email == request.auth.token.email
+        && request.resource.data.displayName is string
+        && request.resource.data.displayName.size() <= 100
+        && request.resource.data.type in ['Report a problem', 'Suggest a feature', 'General feedback']
+        && request.resource.data.message is string
+        && request.resource.data.message.size() > 0
+        && request.resource.data.message.size() <= 3000
+        && request.resource.data.status == 'Pending'
+        && request.resource.data.createdAt == request.time;
+      allow get, list: if isSupportAdmin()
+        || (request.auth != null && resource.data.uid == request.auth.uid);
+      allow update: if isSupportAdmin()
+        && request.resource.data.keys().hasOnly(['uid', 'email', 'displayName', 'type', 'message', 'status', 'createdAt', 'updatedAt'])
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt'])
+        && request.resource.data.status in ['Pending', 'In Progress', 'Resolved']
+        && request.resource.data.updatedAt == request.time;
       allow delete: if false;
     }
   }
