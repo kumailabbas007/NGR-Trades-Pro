@@ -201,6 +201,12 @@ const { chromium } = require('playwright');
       throw new Error('Back from Home replayed the previous Alerts screen.');
     }
     await page.locator('#ngrExitModal button').filter({ hasText: 'Wait' }).click();
+    if (await page.locator('#ngrExitModal').evaluate(el => el.classList.contains('open'))) {
+      throw new Error('Wait did not dismiss the exit confirmation.');
+    }
+    // Reopen the confirmation before testing Exit; Wait intentionally closes it.
+    await page.evaluate(() => showExitConfirm());
+    await page.waitForFunction(() => document.querySelector('#ngrExitModal')?.classList.contains('open'));
     // Exit must request two Back traversals: first consumes the guard entry,
     // second leaves the standalone app/browser history instead of calling blocked window.close().
     await page.evaluate(() => {
