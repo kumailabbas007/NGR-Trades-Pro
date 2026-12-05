@@ -234,7 +234,22 @@ export default {async fetch(request,env){
   }
   if(url.pathname==="/test-notification"&&request.method==="POST"){
     try{
-      await request.json().catch(()=>({}));
+      // Bound the request body before parsing; this endpoint needs no client payload.
+      const raw=await request.text();
+      if(raw.length>1024)return json({error:"Request body too large"},413);
+      if(raw.trim()){try{JSON.parse(raw);}catch{return json({error:"Invalid JSON"},400);}}
+
+      // Best-effort per-account cooldown to prevent repeated FCM test sends.
+      // KV is eventually consistent; use a Cloudflare Rate Limiting binding for
+      // strict concurrent enforcement before scaling this endpoint publicly.
+      const cooldownKey="test-push-cooldown:"+user.uid;
+      const now=Date.now();
+      const lastSent=Number(await env.ALERTS_KV.get(cooldownKey));
+      if(Number.isFinite(lastSent)&&lastSent>0&&now-lastSent<60000){
+        return json({error:"Please wait before sending another test notification.",retryAfterSeconds:Math.ceil((60000-(now-lastSent))/1000)},429);
+      }
+      await env.ALERTS_KV.put(cooldownKey,String(now),{expirationTtl:60});
+
       const result=await sendFcm(env,user.uid,"NGR TRADES PRO · Test notification","Success! Firebase push notifications are connected on this device. This test confirms delivery now, not future market-feed timing.");
       return json({success:true,acceptedByFcm:true,devices:result.delivered});
     }catch(e){return json({error:"Test push failed",detail:String(e?.message||e)},502);}
