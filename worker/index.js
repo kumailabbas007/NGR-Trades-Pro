@@ -59,38 +59,38 @@ async function getFcmAccessToken(env){
   if(!response.ok||!data.access_token)throw Error("Google OAuth token request failed (HTTP "+response.status+"): "+String(data.error_description||data.error||"No access token").slice(0,180));
   fcmAccessToken=data.access_token;fcmAccessTokenExpiry=Date.now()+Number(data.expires_in||3600)*1000;return fcmAccessToken;
 }
-async function sendFcm(env,uid,title,body){
+async function sendFcm(env,uid,title,body,alreadyDelivered=[]){
   const tokenKey="user-push:"+uid;
   let tokens=await env.ALERTS_KV.get(tokenKey,"json");
   if(!Array.isArray(tokens))tokens=[];
   tokens=tokens.filter(t=>typeof t==="string"&&t.length>=100&&t.length<=4096);
   if(!tokens.length)throw Error("No registered Firebase push device for this account.");
+  const completed=new Set(Array.isArray(alreadyDelivered)?alreadyDelivered:[]);
+  const pending=tokens.filter(t=>!completed.has(t));
+  if(!pending.length)return {delivered:0,deliveredTokens:[],invalidTokens:[],failedTokens:[]};
   const account=JSON.parse(env.FCM_SERVICE_ACCOUNT_JSON||"{}"),projectId=account.project_id||"ngr-trades-pro",accessToken=await getFcmAccessToken(env);
-  let delivered=0;const invalid=new Set();let lastError="",lastStatus=0,retryAfterSeconds=900;
-  for(const token of tokens){
-    const response=await fetch("https://fcm.googleapis.com/v1/projects/"+encodeURIComponent(projectId)+"/messages:send",{method:"POST",headers:{"Authorization":"Bearer "+accessToken,"Content-Type":"application/json"},body:JSON.stringify({message:{token,data:{title:String(title).slice(0,100),body:String(body).slice(0,1000),url:"https://kumailabbas007.github.io/NGR-Trades-Pro/"},webpush:{headers:{Urgency:"high"}}}}),signal:AbortSignal.timeout(12000)});
-    const result=await response.json().catch(()=>({}));
-    if(response.ok){delivered++;continue;}
-    const details=JSON.stringify(result);
-    if(response.status===404||details.includes("UNREGISTERED")){invalid.add(token);continue;}
-    lastStatus=response.status;
-    const retryHeader=response.headers.get("Retry-After");
-    if(retryHeader){
-      const seconds=Number(retryHeader);
-      const dateDelay=(Date.parse(retryHeader)-Date.now())/1000;
-      if(Number.isFinite(seconds)&&seconds>0)retryAfterSeconds=Math.min(86400,Math.ceil(seconds));
-      else if(Number.isFinite(dateDelay)&&dateDelay>0)retryAfterSeconds=Math.min(86400,Math.ceil(dateDelay));
+  let delivered=0;const invalid=new Set(),failed=new Set();let lastError="",lastStatus=0,retryAfterSeconds=900;
+  for(const token of pending){
+    try{
+      const response=await fetch("https://fcm.googleapis.com/v1/projects/"+encodeURIComponent(projectId)+"/messages:send",{method:"POST",headers:{"Authorization":"Bearer "+accessToken,"Content-Type":"application/json"},body:JSON.stringify({message:{token,data:{title:String(title).slice(0,100),body:String(body).slice(0,1000),url:"https://kumailabbas007.github.io/NGR-Trades-Pro/"},webpush:{headers:{Urgency:"high"}}}}),signal:AbortSignal.timeout(12000)});
+      const result=await response.json().catch(()=>({}));
+      if(response.ok){delivered++;completed.add(token);continue;}
+      const details=JSON.stringify(result);
+      if(response.status===404||details.includes("UNREGISTERED")){invalid.add(token);completed.add(token);continue;}
+      failed.add(token);lastStatus=response.status;
+      const retryHeader=response.headers.get("Retry-After");
+      if(retryHeader){
+        const seconds=Number(retryHeader),dateDelay=(Date.parse(retryHeader)-Date.now())/1000;
+        if(Number.isFinite(seconds)&&seconds>0)retryAfterSeconds=Math.min(86400,Math.ceil(seconds));
+        else if(Number.isFinite(dateDelay)&&dateDelay>0)retryAfterSeconds=Math.min(86400,Math.ceil(dateDelay));
+      }
+      lastError="FCM HTTP "+response.status+": "+String(result?.error?.message||"Push delivery failed").slice(0,180);
+    }catch(error){
+      failed.add(token);lastError=String(error?.message||"FCM network failure").slice(0,180);
     }
-    lastError="FCM HTTP "+response.status+": "+String(result?.error?.message||"Push delivery failed").slice(0,180);
   }
   if(invalid.size){tokens=tokens.filter(t=>!invalid.has(t));if(tokens.length)await env.ALERTS_KV.put(tokenKey,JSON.stringify(tokens),{expirationTtl:7776000});else await env.ALERTS_KV.delete(tokenKey);}
-  if(!delivered){
-    const error=new Error(lastError||"Firebase rejected all registered device tokens. Re-enable notifications in the app.");
-    error.status=lastStatus;
-    error.retryAfterSeconds=retryAfterSeconds;
-    throw error;
-  }
-  return {delivered};
+  return {delivered,deliveredTokens:[...completed],invalidTokens:[...invalid],failedTokens:[...failed],lastStatus,retryAfterSeconds,lastError};
 }
 
 export default {async fetch(request,env){
@@ -264,6 +264,9 @@ export default {async fetch(request,env){
 async function checkAlerts(env){
   if(!env.ALERTS_KV)return;
   try{
+    // Reuse one validated quote for this scheduled run instead of requesting one per account.
+    let market;
+    try{market=await getFreshPrice();}catch(err){console.log("Monitor price unavailable; leaving alerts untouched:",err?.message||err);return;}
     for(const prefix of [USER_PREFIX]){
       let page=await env.ALERTS_KV.list({prefix,limit:100});
       let cursor=page.list_complete?undefined:page.cursor;
@@ -271,8 +274,6 @@ async function checkAlerts(env){
         for(const k of page.keys){
           const alerts=await read(env,k.name);
           if(!alerts.length){await env.ALERTS_KV.delete(k.name);continue;}
-          let market;
-          try{market=await getFreshPrice();}catch(err){console.log("Monitor price unavailable; leaving alerts untouched:",err?.message||err);continue;}
           const keep=[];let changed=false;
           for(const a of alerts){
             if(a.retryAfterAt&&Date.now()<a.retryAfterAt){keep.push(a);continue;}
@@ -294,8 +295,16 @@ async function checkAlerts(env){
             }
             const msg=["NGR TRADES PRO | XAU/USD",targetText,"Observed spot price: $"+market.price.toFixed(2),"Price timestamp: "+market.updatedAt,"Indicative spot price; broker prices may differ. Verify before acting."].join("\\n");
             try{
-              await sendFcm(env,k.name.startsWith(USER_PREFIX)?k.name.slice(USER_PREFIX.length):"", "NGR Gold Price Alert",msg);
-              changed=true;console.log("FCM accepted alert:",a.id);
+              const uid=k.name.startsWith(USER_PREFIX)?k.name.slice(USER_PREFIX.length):"";
+              const result=await sendFcm(env,uid,"NGR Gold Price Alert",msg,a.deliveredTokens||[]);
+              a.deliveredTokens=result.deliveredTokens;
+              if(result.failedTokens.length){
+                a.retryAfterAt=Date.now()+((result.retryAfterSeconds||900)*1000);
+                keep.push(a);changed=true;
+                console.log("Partial FCM delivery; successful devices recorded and failed devices retained for retry:",a.id,result.failedTokens.length);
+              }else{
+                changed=true;console.log("FCM alert completed:",a.id,"devices:",result.delivered+result.invalidTokens.length);
+              }
             }catch(e){
               if(e?.status===429)a.retryAfterAt=Date.now()+((e.retryAfterSeconds||900)*1000);
               keep.push(a);changed=true;console.log("Alert delivery failed; retained for retry:",a.id,e?.message||e);
