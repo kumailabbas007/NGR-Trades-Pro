@@ -4,6 +4,7 @@ on:
     branches: [main]
     paths:
       - "index.html"
+      - "firestore.rules"
       - "gold-chart.html"
       - "sw.js"
       - "manifest.webmanifest"
@@ -48,6 +49,8 @@ jobs:
           NODE
       - name: Run NGR Support Center security checks
         run: node tests/support-security.cjs
+      - name: Run cloud journal security checks
+        run: node tests/journal-cloud-security.cjs
       - name: Run mobile browser smoke tests
         run: |
           npm install --no-save playwright
