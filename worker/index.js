@@ -96,7 +96,7 @@ async function sendFcm(env,uid,title,body,alreadyDelivered=[]){
 export default {async fetch(request,env){
   const url=new URL(request.url),origin=request.headers.get("Origin")||"";
   if(request.method==="OPTIONS")return origin===ALLOWED_ORIGIN?new Response(null,{status:204,headers:corsHeaders()}):new Response(null,{status:403});
-  if(url.pathname==="/health"&&request.method==="GET")return json({status:"online",service:"NGR Gold Alerts",kvConfigured:Boolean(env.ALERTS_KV),fcmConfigured:Boolean(env.FCM_SERVICE_ACCOUNT_JSON),aiConfigured:Boolean(env.GEMINI_API_KEY),auth:"firebase-id-token",monitorIntervalSeconds:60,storageMode:"firebase-uid-array-v1",build:"ngr-fcm-push-retry-after-2026-12-04"});
+  if(url.pathname==="/health"&&request.method==="GET")return json({status:"online",service:"NGR Gold Alerts",kvConfigured:Boolean(env.ALERTS_KV),fcmConfigured:Boolean(env.FCM_SERVICE_ACCOUNT_JSON),aiConfigured:Boolean(env.GEMINI_API_KEY),auth:"firebase-id-token",monitorIntervalSeconds:60,storageMode:"firebase-uid-array-v1",build:"ngr-alert-partial-delivery-retry-shared-price-2026-12-05"});
   if(origin!==ALLOWED_ORIGIN)return json({error:"Origin not allowed"},403);
   if(!env.ALERTS_KV)return json({error:"Storage unavailable"},503);
 
