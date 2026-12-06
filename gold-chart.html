@@ -84,12 +84,11 @@ function renderDrawings(){
  else if(d.type==='brush'){el('path',{d:`M ${x1} ${y1} Q ${(x1+x2)/2} ${y1-25} ${x2} ${y2}`,...common});}
  }
 }
-function chooseTool(type,label){activeTool=type;points=[];document.querySelectorAll('.tool').forEach(b=>b.classList.remove('active'));$('drawStatus').textContent=label+' · click chart';$('flyout').classList.remove('open');}
+function chooseTool(type,label){activeTool=type;svg.style.pointerEvents=type==='cursor'?'none':'auto';points=[];document.querySelectorAll('.tool').forEach(b=>b.classList.remove('active'));$('drawStatus').textContent=label+' · click chart';$('flyout').classList.remove('open');}
 document.querySelectorAll('[data-group]').forEach(b=>b.addEventListener('click',()=>{const g=b.dataset.group,box=$('flyout');box.innerHTML='<div class="flytitle">'+g.toUpperCase()+' TOOLS</div>'+groups[g].map(x=>'<button class="flyitem" data-type="'+x[1]+'" data-label="'+x[0]+'"><span>'+x[2]+'</span>'+x[0]+'</button>').join('');box.classList.add('open');box.querySelectorAll('[data-type]').forEach(x=>x.onclick=()=>chooseTool(x.dataset.type,x.dataset.label));}));
 document.querySelectorAll('[data-action]').forEach(b=>b.addEventListener('click',()=>{const a=b.dataset.action;if(a==='magnet'){magnet=!magnet;b.classList.toggle('active',magnet);}if(a==='stay'){stay=!stay;b.classList.toggle('active',stay);}if(a==='lock'){locked=!locked;b.classList.toggle('active',locked);}if(a==='hide'){hidden=!hidden;b.classList.toggle('active',hidden);renderDrawings();}if(a==='undo'){items.pop();renderDrawings();}if(a==='delete'){if(confirm('Remove all chart drawings?')){items=[];renderDrawings();}}}));
 svg.addEventListener('pointerdown',e=>{if(locked||!chart||!['trend','ray','extended','hline','hray','vline','fib','rect','ellipse','triangle','brush','text','icon','measure','long','short','arrow','pitchfork','wave'].includes(activeTool))return;const p=pointAt(e);if(!p.time||p.price==null)return;points=[p];svg.setPointerCapture(e.pointerId);});
 svg.addEventListener('pointerup',e=>{if(!points.length)return;const p=pointAt(e),a=points[0];if(activeTool==='text'){const label=prompt('Enter chart note:');if(label)items.push({type:'text',a,b:p,label});}else if(['hline','vline','hray','icon'].includes(activeTool)){items.push({type:activeTool,a,b:p,label:activeTool==='icon'?'★':''});}else items.push({type:activeTool,a,b:p});points=[];renderDrawings();$('drawStatus').textContent='Drawing saved in this session';if(!stay)chooseTool('cursor','Cursor');});
-chart&&chart.subscribeVisibleTimeRangeChange(renderDrawings);
 async function loadTf(tf){
  currentTf=tf;document.querySelectorAll('[data-tf]').forEach(b=>b.classList.toggle('active',b.dataset.tf===tf));$('feedStatus').textContent='Loading '+tf+' XAUUSD history…';
  const end=new Date(),start=new Date(end.getTime()-30*86400000),fmt=d=>d.toISOString().slice(0,10);
@@ -100,5 +99,5 @@ $('indicators').onclick=()=>alert('Indicator panel is planned next. Drawing tool
 async function refreshSpot(){try{const r=await fetch('https://xaus.com/api/v1/spot?compact=1',{cache:'no-store'});const d=await r.json();const p=Number(d.spot_usd_oz);if(Number.isFinite(p)&&p>0){$('lastPrice').textContent='Spot reference $'+p.toFixed(2)+' · '+(d.updated_at||'');}}catch(e){}}
 async function goFull(){try{await document.documentElement.requestFullscreen();}catch(e){}}
 function goBack(){if(history.length>1)history.back();else location.href='./index.html'}
-initChart();loadTf('H1');refreshSpot();setInterval(refreshSpot,60000);
+initChart();chart.timeScale().subscribeVisibleTimeRangeChange(renderDrawings);loadTf('H1');refreshSpot();setInterval(refreshSpot,60000);
 </script></body></html>
