@@ -1,103 +1,72 @@
 <!doctype html>
-<html lang="en"><head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#090c12"><title>NGR TRADES PRO · Chart Studio</title>
-<script src="https://unpkg.com/lightweight-charts@5.0.8/dist/lightweight-charts.standalone.production.js"></script>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#090c12">
+<title>NGR TRADES PRO · TradingView Gold Chart</title>
 <style>
-:root{color-scheme:dark;--bg:#090c12;--panel:#10151e;--line:#293241;--gold:#D4AF37;--muted:#94a3b8}
-*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:var(--bg);color:#eef2f7;font:13px Inter,system-ui,sans-serif}
-body{display:flex;flex-direction:column}.top{height:48px;flex:0 0 48px;display:flex;align-items:center;gap:9px;padding:0 12px;background:#0c1119;border-bottom:1px solid var(--line)}
-.brand{font-weight:850;letter-spacing:1px;color:var(--gold);white-space:nowrap}.symbol{font-weight:700}.spacer{flex:1}.btn,.tf{border:1px solid #344052;background:#151c27;color:#e8edf5;border-radius:6px;padding:7px 10px;cursor:pointer}.btn.primary{background:var(--gold);border-color:var(--gold);color:#17140a;font-weight:800}.tf.active{border-color:var(--gold);color:var(--gold)}
-.workspace{flex:1;min-height:0;display:flex}.toolbar{width:48px;flex:0 0 48px;background:#0d131c;border-right:1px solid var(--line);display:flex;flex-direction:column;align-items:center;gap:3px;padding:6px 4px;overflow:auto}
-.tool{width:38px;height:36px;border:1px solid transparent;background:transparent;color:#cbd5e1;border-radius:6px;display:grid;place-items:center;font-size:17px;cursor:pointer;position:relative}.tool:hover,.tool.active{background:#202a38;border-color:#7b6725;color:var(--gold)}.tool small{font-size:9px;position:absolute;right:2px;bottom:0;color:#9ca3af}
-.sep{height:1px;background:#293241;width:28px;margin:3px 0;flex:none}
-.main{flex:1;min-width:0;display:flex;flex-direction:column;position:relative}.charthead{height:38px;display:flex;align-items:center;gap:5px;padding:0 9px;border-bottom:1px solid var(--line);background:#0d131c;overflow-x:auto}.chartwrap{position:relative;flex:1;min-height:0;background:#0b1018}#chart{position:absolute;inset:0}#drawings{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:visible}.status{min-height:24px;padding:4px 10px;background:#0c1119;border-top:1px solid var(--line);color:var(--muted);font-size:11px;display:flex;gap:12px;align-items:center}.status strong{color:#e5e7eb}.flyout{position:absolute;left:52px;top:6px;z-index:10;width:240px;max-height:min(75vh,520px);overflow:auto;background:#151c27;border:1px solid #3b4657;border-radius:9px;box-shadow:0 12px 35px #0009;padding:7px;display:none}.flyout.open{display:block}.flytitle{font-size:11px;color:var(--gold);font-weight:800;padding:6px 8px}.flyitem{width:100%;display:flex;gap:10px;align-items:center;text-align:left;border:0;border-radius:6px;background:transparent;color:#e5e7eb;padding:9px;cursor:pointer}.flyitem:hover{background:#263244}.flyitem span:first-child{width:22px;text-align:center;color:var(--gold);font-size:16px}.warning{color:#fbbf24}
-@media(max-width:650px){.brand{font-size:10px}.top{padding:0 6px;gap:5px}.btn{padding:6px 7px;font-size:11px}.toolbar{width:43px;flex-basis:43px}.tool{width:35px;height:34px}.charthead{height:36px}.status{font-size:10px}}
-:fullscreen .top{display:none}
-</style></head><body>
-<header class="top"><div class="brand">NGR TRADES PRO</div><div class="symbol">XAUUSD · GOLD</div><div class="spacer"></div><button class="btn" onclick="goBack()">← Back</button><button class="btn primary" onclick="goFull()">⛶ Full screen</button></header>
-<div class="workspace">
-<nav class="toolbar" id="toolbar" aria-label="Chart drawing tools">
-<button class="tool active" data-group="cursor" title="Cursor">↖</button>
-<button class="tool" data-group="lines" title="Trend lines">╱<small>⌄</small></button>
-<button class="tool" data-group="fib" title="Fibonacci & Gann">ƒ<small>⌄</small></button>
-<button class="tool" data-group="pitch" title="Pitchforks">⋔<small>⌄</small></button>
-<button class="tool" data-group="shapes" title="Geometric shapes">□<small>⌄</small></button>
-<button class="tool" data-group="brush" title="Brushes">✎<small>⌄</small></button>
-<button class="tool" data-group="text" title="Text & notes">T<small>⌄</small></button>
-<button class="tool" data-group="patterns" title="Patterns & Elliott waves">〰<small>⌄</small></button>
-<button class="tool" data-group="measure" title="Measurement">↔<small>⌄</small></button>
-<button class="tool" data-group="positions" title="Forecast & positions">▣<small>⌄</small></button>
-<button class="tool" data-group="icons" title="Icons & symbols">☆<small>⌄</small></button>
-<div class="sep"></div>
-<button class="tool" data-action="magnet" title="Magnet mode">♧</button>
-<button class="tool" data-action="stay" title="Stay in drawing mode">⌁</button>
-<button class="tool" data-action="lock" title="Lock drawings">♙</button>
-<button class="tool" data-action="hide" title="Hide drawings">◉</button>
-<button class="tool" data-action="undo" title="Undo">↶</button>
-<button class="tool" data-action="delete" title="Remove drawings">⌫</button>
-</nav>
-<main class="main"><div class="charthead"><button class="tf" data-tf="M1">1m</button><button class="tf" data-tf="M5">5m</button><button class="tf" data-tf="M15">15m</button><button class="tf active" data-tf="H1">1h</button><button class="tf" data-tf="H4">4h</button><button class="tf" data-tf="D1">1D</button><button class="tf" data-tf="W1">1W</button><button class="tf" data-tf="MN1">1M</button><div class="spacer"></div><button class="btn" id="indicators">Indicators</button></div>
-<div class="chartwrap" id="chartwrap"><div id="chart"></div><svg id="drawings"></svg><div class="flyout" id="flyout"></div></div>
-<div class="status"><strong id="feedStatus">Loading XAUUSD history…</strong><span id="lastPrice">Price: —</span><span id="drawStatus">Select a drawing tool</span></div></main>
-</div>
+:root{color-scheme:dark;--bg:#090c12;--panel:#0d131c;--line:#293241;--gold:#D4AF37}
+*{box-sizing:border-box}
+html,body{margin:0;width:100%;height:100%;overflow:hidden;background:var(--bg);color:#eef2f7;font:13px Inter,system-ui,sans-serif}
+body{display:flex;flex-direction:column}
+.top{height:48px;flex:0 0 48px;display:flex;align-items:center;gap:10px;padding:0 12px;background:var(--panel);border-bottom:1px solid var(--line)}
+.brand{font-weight:850;letter-spacing:1px;color:var(--gold);white-space:nowrap}
+.symbol{font-weight:700}
+.spacer{flex:1}
+.btn{border:1px solid #344052;background:#151c27;color:#e8edf5;border-radius:6px;padding:7px 10px;cursor:pointer}
+.btn.primary{background:var(--gold);border-color:var(--gold);color:#17140a;font-weight:800}
+.chart{flex:1;min-height:0;width:100%;background:#0b1018}
+.tradingview-widget-container{height:100%;width:100%}
+.tradingview-widget-container__widget{height:100%;width:100%}
+.note{height:24px;flex:0 0 24px;padding:4px 10px;background:var(--panel);border-top:1px solid var(--line);color:#94a3b8;font-size:11px}
+@media(max-width:600px){.top{padding:0 7px;gap:6px}.brand{font-size:10px}.symbol{font-size:11px}.btn{padding:6px 7px;font-size:11px}}
+</style>
+</head>
+<body>
+<header class="top">
+ <div class="brand">NGR TRADES PRO</div>
+ <div class="symbol">XAUUSD · GOLD</div>
+ <div class="spacer"></div>
+ <button class="btn" onclick="goBack()">← Back</button>
+ <button class="btn primary" onclick="goFull()">⛶ Full screen</button>
+</header>
+<main class="chart" id="chart">
+ <div class="tradingview-widget-container">
+  <div class="tradingview-widget-container__widget"></div>
+  <script type="text/javascript" src="https://s3.tradingview.com/external-embedding/embed-widget-advanced-chart.js" async>
+  {
+   "autosize": true,
+   "symbol": "OANDA:XAUUSD",
+   "interval": "60",
+   "timezone": "Asia/Karachi",
+   "theme": "dark",
+   "style": "1",
+   "locale": "en",
+   "allow_symbol_change": true,
+   "calendar": false,
+   "details": false,
+   "hide_side_toolbar": false,
+   "hide_top_toolbar": false,
+   "hide_legend": false,
+   "hide_volume": false,
+   "hotlist": false,
+   "save_image": true,
+   "withdateranges": true,
+   "backgroundColor": "#0b1018",
+   "gridColor": "rgba(148,163,184,0.08)",
+   "watchlist": [],
+   "compareSymbols": [],
+   "studies": [],
+   "autosize": true
+  }
+  </script>
+ </div>
+</main>
+<div class="note">TradingView chart · Native drawing toolbar enabled · Market data and available symbols are provided by TradingView</div>
 <script>
-const $=id=>document.getElementById(id);
-const groups={
-cursor:[['Cursor','cursor','↖'],['Crosshair','cursor','＋']],
-lines:[['Trend Line','trend','╱'],['Ray','ray','↗'],['Extended Line','extended','⟷'],['Horizontal Line','hline','―'],['Horizontal Ray','hray','⇀'],['Vertical Line','vline','│'],['Parallel Channel','channel','▥']],
-fib:[['Fib Retracement','fib','ƒ'],['Fib Trend-Based Extension','fibext','ƒ'],['Fib Channel','fibchannel','⋔'],['Gann Fan','gann','◢']],
-pitch:[['Andrews’ Pitchfork','pitchfork','⋔'],['Schiff Pitchfork','pitchfork','⋔'],['Modified Schiff Pitchfork','pitchfork','⋔']],
-shapes:[['Rectangle','rect','□'],['Rotated Rectangle','rect','▱'],['Ellipse','ellipse','○'],['Triangle','triangle','△']],
-brush:[['Brush','brush','✎'],['Highlighter','brush','🖉'],['Arrow Marker','arrow','➤']],
-text:[['Text','text','T'],['Note','text','▤'],['Callout','text','☏']],
-patterns:[['Elliott Impulse Wave','wave','①'],['Elliott Correction Wave','wave','②'],['Head and Shoulders','pattern','♧']],
-measure:[['Price Range','measure','↕'],['Date Range','measure','↔'],['Price & Date Range','measure','↗']],
-positions:[['Long Position','long','↗'],['Short Position','short','↘'],['Forecast','measure','⌁']],
-icons:[['Star','icon','☆'],['Arrow Up','icon','↑'],['Arrow Down','icon','↓']]
-};
-let chart,series,currentTf='H1',activeTool='cursor',points=[],items=[],hidden=false,locked=false,stay=false,magnet=false,undoStack=[];
-const svg=$('drawings');
-function initChart(){
- if(!window.LightweightCharts){$('feedStatus').textContent='Chart library failed to load. Check connection.';return;}
- chart=LightweightCharts.createChart($('chart'),{layout:{background:{color:'#0b1018'},textColor:'#aab4c3'},grid:{vertLines:{color:'#17202c'},horzLines:{color:'#17202c'}},rightPriceScale:{borderColor:'#293241'},timeScale:{borderColor:'#293241',timeVisible:true,secondsVisible:false},crosshair:{mode:LightweightCharts.CrosshairMode.Normal},handleScroll:true,handleScale:true});
- series=chart.addSeries(LightweightCharts.CandlestickSeries,{upColor:'#26a69a',downColor:'#ef5350',borderUpColor:'#26a69a',borderDownColor:'#ef5350',wickUpColor:'#26a69a',wickDownColor:'#ef5350'});
- new ResizeObserver(()=>{chart.applyOptions({width:$('chartwrap').clientWidth,height:$('chartwrap').clientHeight});renderDrawings();}).observe($('chartwrap'));
- chart.subscribeCrosshairMove(p=>{if(p&&p.seriesData&&p.seriesData.get(series)){const d=p.seriesData.get(series);$('lastPrice').textContent='O '+d.open.toFixed(2)+' H '+d.high.toFixed(2)+' L '+d.low.toFixed(2)+' C '+d.close.toFixed(2);}});
-}
-function mapTime(t){return chart.timeScale().timeToCoordinate(t)}
-function mapPrice(p){return series.priceToCoordinate(p)}
-function pointAt(e){const r=svg.getBoundingClientRect(),x=e.clientX-r.left,y=e.clientY-r.top;return {time:chart.timeScale().coordinateToTime(x),price:series.coordinateToPrice(y),x,y};}
-function renderDrawings(){
- const w=svg.clientWidth,h=svg.clientHeight;svg.setAttribute('viewBox',`0 0 ${w} ${h}`);svg.innerHTML='';if(hidden)return;
- const ns='http://www.w3.org/2000/svg';
- const el=(tag,attrs)=>{const n=document.createElementNS(ns,tag);Object.entries(attrs).forEach(([k,v])=>n.setAttribute(k,v));svg.appendChild(n);return n;};
- for(const d of items){const x1=mapTime(d.a.time),y1=mapPrice(d.a.price),x2=mapTime(d.b.time),y2=mapPrice(d.b.price);if([x1,y1,x2,y2].some(v=>v==null))continue;const color=d.color||'#D4AF37',common={stroke:color,'stroke-width':d.width||2,fill:'none','stroke-linecap':'round'};
- if(['trend','ray','extended','hline','hray','vline','measure','arrow','long','short','fib','fibext','pitchfork','wave'].includes(d.type)){
- let ax=x1,bx=x2,ay=y1,by=y2;if(d.type==='hline'||d.type==='hray'){ax=0;bx=w;by=ay;}if(d.type==='vline'){ay=0;by=h;}if(d.type==='ray'||d.type==='extended'||d.type==='hray'){const dx=bx-ax,dy=by-ay,scale=Math.max(w/Math.max(1,Math.abs(dx)),h/Math.max(1,Math.abs(dy)));bx=ax+dx*scale;by=ay+dy*scale;}
- el('line',{x1:ax,y1:ay,x2:bx,y2:by,...common});if(d.type==='fib'){[0,.236,.382,.5,.618,.786,1].forEach((v)=>{const y=y1+(y2-y1)*v;el('line',{x1:Math.min(x1,x2),x2:Math.max(x1,x2),y1:y,y2:y,stroke:color,'stroke-width':1,'stroke-dasharray':'4 3'});const t=el('text',{x:Math.max(x1,x2)+5,y:y-3,fill:color,'font-size':10});t.textContent=(v*100).toFixed(1)+'%';});}
- if(d.type==='long'||d.type==='short'){const risk=d.type==='long'?y2:y1,reward=d.type==='long'?y1:y2;el('rect',{x:Math.min(x1,x2),y:Math.min(y1,y2),width:Math.abs(x2-x1),height:Math.abs(y2-y1),fill:d.type==='long'?'#26a69a22':'#ef535022',stroke:color,'stroke-width':1});}
- }else if(d.type==='rect'){el('rect',{x:Math.min(x1,x2),y:Math.min(y1,y2),width:Math.abs(x2-x1),height:Math.abs(y2-y1),fill:'#D4AF3715',...common});}
- else if(d.type==='ellipse'){el('ellipse',{cx:(x1+x2)/2,cy:(y1+y2)/2,rx:Math.abs(x2-x1)/2,ry:Math.abs(y2-y1)/2,fill:'#D4AF3710',...common});}
- else if(d.type==='triangle'){el('polygon',{points:`${x1},${y1} ${x2},${y2} ${x1},${y2}`,fill:'#D4AF3715',...common});}
- else if(d.type==='text'||d.type==='icon'){const t=el('text',{x:x1,y:y1,fill:color,'font-size':d.type==='icon'?22:14,'font-weight':'600'});t.textContent=d.label|| (d.type==='icon'?'★':'NGR note');}
- else if(d.type==='brush'){el('path',{d:`M ${x1} ${y1} Q ${(x1+x2)/2} ${y1-25} ${x2} ${y2}`,...common});}
- }
-}
-function chooseTool(type,label){activeTool=type;svg.style.pointerEvents=type==='cursor'?'none':'auto';points=[];document.querySelectorAll('.tool').forEach(b=>b.classList.remove('active'));$('drawStatus').textContent=label+' · click chart';$('flyout').classList.remove('open');}
-document.querySelectorAll('[data-group]').forEach(b=>b.addEventListener('click',()=>{const g=b.dataset.group,box=$('flyout');box.innerHTML='<div class="flytitle">'+g.toUpperCase()+' TOOLS</div>'+groups[g].map(x=>'<button class="flyitem" data-type="'+x[1]+'" data-label="'+x[0]+'"><span>'+x[2]+'</span>'+x[0]+'</button>').join('');box.classList.add('open');box.querySelectorAll('[data-type]').forEach(x=>x.onclick=()=>chooseTool(x.dataset.type,x.dataset.label));}));
-document.querySelectorAll('[data-action]').forEach(b=>b.addEventListener('click',()=>{const a=b.dataset.action;if(a==='magnet'){magnet=!magnet;b.classList.toggle('active',magnet);}if(a==='stay'){stay=!stay;b.classList.toggle('active',stay);}if(a==='lock'){locked=!locked;b.classList.toggle('active',locked);}if(a==='hide'){hidden=!hidden;b.classList.toggle('active',hidden);renderDrawings();}if(a==='undo'){items.pop();renderDrawings();}if(a==='delete'){if(confirm('Remove all chart drawings?')){items=[];renderDrawings();}}}));
-svg.addEventListener('pointerdown',e=>{if(locked||!chart||!['trend','ray','extended','hline','hray','vline','fib','rect','ellipse','triangle','brush','text','icon','measure','long','short','arrow','pitchfork','wave'].includes(activeTool))return;const p=pointAt(e);if(!p.time||p.price==null)return;points=[p];svg.setPointerCapture(e.pointerId);});
-svg.addEventListener('pointerup',e=>{if(!points.length)return;const p=pointAt(e),a=points[0];if(activeTool==='text'){const label=prompt('Enter chart note:');if(label)items.push({type:'text',a,b:p,label});}else if(['hline','vline','hray','icon'].includes(activeTool)){items.push({type:activeTool,a,b:p,label:activeTool==='icon'?'★':''});}else items.push({type:activeTool,a,b:p});points=[];renderDrawings();$('drawStatus').textContent='Drawing saved in this session';if(!stay)chooseTool('cursor','Cursor');});
-async function loadTf(tf){
- currentTf=tf;document.querySelectorAll('[data-tf]').forEach(b=>b.classList.toggle('active',b.dataset.tf===tf));$('feedStatus').textContent='Loading '+tf+' XAUUSD history…';
- const end=new Date(),start=new Date(end.getTime()-30*86400000),fmt=d=>d.toISOString().slice(0,10);
- try{const u=new URL('https://www.algospecial.com/api/ohlc.php');u.search=new URLSearchParams({symbol:'XAUUSD',tf,from:fmt(start),to:fmt(end),format:'json'});const res=await fetch(u,{cache:'no-store'});if(!res.ok)throw Error('History API HTTP '+res.status);const j=await res.json(),rows=Array.isArray(j.data)?j.data:[];const bars=rows.map(x=>({time:Math.floor(new Date(String(x.Timestamp).replace(/\./g,'-')+'Z').getTime()/1000),open:Number(x.Open),high:Number(x.High),low:Number(x.Low),close:Number(x.Close)})).filter(x=>Number.isFinite(x.time)&&[x.open,x.high,x.low,x.close].every(Number.isFinite)&&x.open>0&&x.low>0).sort((a,b)=>a.time-b.time);if(!bars.length)throw Error('No candle rows returned for '+tf);series.setData(bars);chart.timeScale().fitContent();const last=new Date(bars[bars.length-1].time*1000);const stale=(Date.now()-last.getTime())>48*3600000;$('feedStatus').textContent='Historical XAUUSD · '+bars.length+' candles · '+(stale?'DATA MAY BE DELAYED':'latest bar '+last.toLocaleString());$('feedStatus').className=stale?'warning':'';renderDrawings();}catch(e){$('feedStatus').textContent='Candle history unavailable: '+e.message+' · no synthetic candles shown';$('feedStatus').className='warning';}
-}
-document.querySelectorAll('[data-tf]').forEach(b=>b.addEventListener('click',()=>loadTf(b.dataset.tf)));
-$('indicators').onclick=()=>alert('Indicator panel is planned next. Drawing tools are active in this first Chart Studio build.');
-async function refreshSpot(){try{const r=await fetch('https://xaus.com/api/v1/spot?compact=1',{cache:'no-store'});const d=await r.json();const p=Number(d.spot_usd_oz);if(Number.isFinite(p)&&p>0){$('lastPrice').textContent='Spot reference $'+p.toFixed(2)+' · '+(d.updated_at||'');}}catch(e){}}
-async function goFull(){try{await document.documentElement.requestFullscreen();}catch(e){}}
+async function goFull(){try{await document.getElementById('chart').requestFullscreen()}catch(e){}}
 function goBack(){if(history.length>1)history.back();else location.href='./index.html'}
-initChart();chart.timeScale().subscribeVisibleTimeRangeChange(renderDrawings);loadTf('H1');refreshSpot();setInterval(refreshSpot,60000);
-</script></body></html>
+</script>
+</body>
+</html>
