@@ -4,6 +4,8 @@ on:
     branches: [main]
     paths:
       - "index.html"
+      - "about.html"
+      - "sitemap.xml"
       - "firestore.rules"
       - "gold-chart.html"
       - "sw.js"
