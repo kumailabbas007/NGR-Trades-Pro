@@ -227,8 +227,9 @@ const { chromium } = require('playwright');
     const chartPage = popup || page; // Browsers may block popups and use the app's same-tab fallback.
     await chartPage.waitForLoadState('domcontentloaded');
     if (!chartPage.url().includes('gold-chart.html')) throw new Error('Full-screen chart did not open the expected page.');
-    await chartPage.locator('button').filter({ hasText: 'Landscape full screen' }).click();
-    if (!(await chartPage.locator('#hint').textContent()).trim()) throw new Error('Full-screen chart feedback is missing.');
+    await chartPage.locator('.top button.primary').filter({ hasText: 'Full screen' }).click();
+    if (!(await chartPage.locator('#chart').isVisible())) throw new Error('TradingView chart container is not visible.');
+    if (!(await chartPage.evaluate(() => typeof window.goFull === 'function'))) throw new Error('Full-screen chart control is not wired.');
 
     if (pageErrors.length) throw new Error('Browser JavaScript errors: ' + pageErrors.join(' | '));
     console.log('PASS: Firebase session gate and Firestore counter mock, navigation, chart timeframe, calculators, max-risk enforcement, FCM registration, cloud alerts, Home exit confirmation, and full-screen chart route.');
