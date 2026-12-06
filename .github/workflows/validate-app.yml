@@ -31,14 +31,14 @@ jobs:
           const vm = require('vm');
           for (const file of ['index.html', 'gold-chart.html']) {
             const html = fs.readFileSync(file, 'utf8');
-            const allScripts = [...html.matchAll(/<script\\b([^>]*)>([\\s\\S]*?)<\\/script>/gi)];
+            const allScripts = [...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)];
             const scripts = allScripts.filter(([, attrs]) =>
-              !/\\bsrc\\s*=/.test(attrs) && !/\\btype\\s*=\\s*["']application\\/ld\\+json["']/i.test(attrs)
+              !/\bsrc\s*=/.test(attrs) && !/\btype\s*=\s*["']application\/ld\+json["']/i.test(attrs)
             );
             if (!scripts.length) throw new Error(file + ' has no executable inline script to validate');
             for (const [i, match] of scripts.entries()) new vm.Script(match[2], { filename: file + ':script-' + i });
             for (const [, attrs, body] of allScripts) {
-              if (/\\btype\\s*=\\s*["']application\\/ld\\+json["']/i.test(attrs)) JSON.parse(body);
+              if (/\btype\s*=\s*["']application\/ld\+json["']/i.test(attrs)) JSON.parse(body);
             }
             const ids = [...html.matchAll(/\bid=["']([^"']+)["']/g)].map(x => x[1]);
             const duplicates = ids.filter((id, i) => ids.indexOf(id) !== i);
