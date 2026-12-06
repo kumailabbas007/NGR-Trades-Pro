@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://kumailabbas007.github.io/NGR-Trades-Pro/sitemap.xml
